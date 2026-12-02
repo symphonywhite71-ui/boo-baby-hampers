@@ -58,7 +58,7 @@ function setStockFilter(v){stockFilter=v;render()}
 function stockHistory(id){let m=db.materials.find(x=>x.id===id);let rows=db.moves.filter(x=>x.mid===id);alert('Riwayat '+m.name+'\n'+(rows.map(x=>x.type+' '+x.qty+' — '+(x.note||'-')).join('\n')||'Belum ada riwayat.'));}
 function rupiahInput(v){return Number(String(v||'').replace(/[^0-9]/g,''))||0}
 function formatMoneyField(el){let n=rupiahInput(el.value);el.value=n?'Rp '+n.toLocaleString('id-ID'):'Rp 0'}
-function render(){ if(!cloudUser){$('cloudLogin').style.display='block';$('app').style.display='none';return;} $('app').style.display=''; $('nav').innerHTML=pages.map(p=>`<button class="${page===p?'on':''}" onclick="go('${p}')">${p}</button>`).join('')+'<button onclick="cloudLogout()">Keluar</button><span id="cloudStatus" class="muted">Online</span>';$('brand').textContent=db.settings.name;let a=$('app');
+function render(){ $('cloudLogin').style.display='none'; $('app').style.display=''; $('nav').innerHTML=pages.map(p=>`<button class="${page===p?'on':''}" onclick="go('${p}')">${p}</button>`).join('')+'<span id="cloudStatus" class="muted">Mode lokal · tersimpan di perangkat ini</span>';$('brand').textContent=db.settings.name;let a=$('app');
 if(page==='Ringkasan'){
  const validOrders=db.orders.filter(o=>!['Batal','Dibatalkan','Cancel','Cancelled'].includes(String(o.status||'').toLowerCase()) && !['Belum dibayar','Menunggu pembayaran'].includes(o.status));
  const now=new Date(),ym=d=>{let x=new Date(d);return isNaN(x)?'':`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}`},monthNames=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
@@ -204,5 +204,5 @@ async function backup(){
   setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 function restoreData(){let f=$('restore').files[0];if(!f)return alert('Pilih file backup');let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!d.products||!d.materials||!d.orders)throw 0;db=d;save();render();alert('Backup dipulihkan')}catch(e){alert('File backup tidak valid')}};r.readAsText(f)}
-document.addEventListener('DOMContentLoaded',async()=>{if(!cloudClient){cloudMessage('Koneksi Supabase belum tersedia. Periksa internet.');return;}$('app').style.display='none';$('cloudLogin').style.display='block';try{const result=await Promise.race([cloudClient.auth.getSession(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Pemeriksaan sesi terlalu lama. Silakan tekan Muat Ulang.')),10000))]);if(result.data?.session)await afterCloudLogin(result.data.session.user);}catch(e){cloudMessage(e?.message||'Tidak dapat memeriksa sesi login. Muat ulang halaman.');}});
+document.addEventListener('DOMContentLoaded',()=>{cloudUser=null;cloudReady=false;$('cloudLogin').style.display='none';$('app').style.display='';render();});
 </script></main></body></html>
