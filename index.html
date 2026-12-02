@@ -168,7 +168,35 @@ function deleteFinanceEntry(id){if(!confirm('Hapus transaksi keuangan ini? Saldo
 function editFinanceOrder(id){let o=db.orders.find(x=>x.id===id);if(!o)return;let total=prompt('Edit total pesanan (angka saja)',String(o.total||0));if(total===null)return;let dp=prompt('Edit jumlah pembayaran diterima / DP (angka saja)',String(o.dp||0));if(dp===null)return;let status=prompt('Status: DP, Lunas, Belum dibayar, atau Batal',o.status||'DP');if(status===null)return;total=rupiahInput(total);dp=rupiahInput(dp);if(total<0||dp<0||dp>total)return alert('Nominal tidak valid. DP tidak boleh melebihi total.');o.total=total;o.dp=dp;o.status=status.trim();save();render()}
 function deleteFinanceOrder(id){let o=db.orders.find(x=>x.id===id);if(!o)return;if(!confirm('Hapus pesanan '+(o.buyer||'ini')+'? Riwayat alokasi penjualan terkait akan ikut hilang dan saldo dihitung ulang.'))return;db.orders=db.orders.filter(x=>x.id!==id);save();render()}
 function addCash(){db.cash.push({type:$('ct').value,desc:$('cd').value,amount:+$('ca').value||0});save();render()}
-function generateCustomerReply(){const q=($('customerQuestion').value||'').toLocaleLowerCase('id');if(!q.trim())return alert('Tempel dulu pesan customer.');let reply='';const products=db.products||[];const productLines=products.map(p=>`${productLabel(p)} — ${money(p.price)}`).join('\n');if(/harga|berapa|price|budget|budgetnya/.test(q)){reply='Halo Kak 😊 Harga hampers kami menyesuaikan model dan isi paket.\n'+(productLines?'Pilihan produk yang tersimpan:\n'+productLines+'\n':'')+'Kakak sedang mencari hampers untuk baby laki-laki atau perempuan, dan kisaran budget berapa ya? Biar saya bantu pilihkan 💗';}else if(/ready|stok|tersedia|ada\b/.test(q)){reply='Halo Kak 😊 Hampers Boo Gift House dibuat berdasarkan pesanan (pre-order), ya. Boleh info model yang Kakak inginkan dan tanggal dibutuhkan? Saya bantu cek ketersediaannya terlebih dahulu.';}else if(/custom|request|bisa.*isi|isi sendiri/.test(q)){reply='Bisa, Kak 😊 Kami menerima hampers custom. Boleh kirimkan budget, barang yang ingin dimasukkan, jenis kelamin baby (jika ada), dan tanggal dibutuhkan? Nanti saya bantu sesuaikan.';}else if(/kapan|tanggal|lama|berapa hari|urgent|besok|minggu/.test(q)){reply='Halo Kak 😊 Boleh info tanggal hampers dibutuhkan dan lokasi pengiriman/ambil sendiri? Saya cek dulu jadwal pengerjaan agar bisa memastikan waktunya.';}else if(/kirim|ongkir|alamat|kurir|antar/.test(q)){reply='Bisa dikirim menggunakan kurir, Kak, atau ambil sendiri. Ongkir mengikuti alamat tujuan. Boleh kirim kecamatan/kota tujuan dan tanggal dibutuhkan supaya saya bantu cek?';}else if(/isi|dalamnya|dapat apa|paket/.test(q)){reply='Halo Kak 😊 Isi hampers berbeda sesuai paketnya. Boleh sebutkan nama/model hampers yang Kakak lihat, atau kirim foto/screenshot produknya? Saya bantu pastikan detail isinya.';}else if(/pesan|order|booking|ambil/.test(q)){reply='Baik Kak 😊 Untuk mencatat pesanan, mohon kirim nama penerima, nomor HP, pilihan hampers, jumlah, tanggal dibutuhkan, alamat atau pilihan ambil sendiri, serta metode pembayaran. Nanti saya rangkum untuk konfirmasi.';}else{reply='Halo Kak 😊 Terima kasih sudah menghubungi Boo Gift House 💗 Boleh saya bantu, Kak? Supaya saya jawab dengan tepat, Kakak sedang menanyakan harga, isi hampers, custom, ketersediaan, atau pengiriman?';}$('customerReply').value=reply;}
+function generateCustomerReply(){
+ const raw=($('customerQuestion').value||'').trim();
+ if(!raw)return alert('Tempel dulu pesan customer.');
+ const q=raw.toLocaleLowerCase('id');
+ const products=db.products||[];
+ const productLines=products.map(p=>`${productLabel(p)} — ${money(p.price)}`).join('\n');
+ const has=(re)=>re.test(q);
+ const asksPrice=has(/harga|berapa|price|budget|budgetnya|rp\s?\d/);
+ const asksStock=has(/ready|stok|tersedia|ada\b|masih ada/);
+ const asksCustom=has(/custom|request|bisa.*(isi|pilih|ubah)|isi sendiri|sesuai.*(budget|keinginan)/);
+ const asksDate=has(/kapan|tanggal|lama|berapa hari|urgent|besok|minggu ini|dibutuhkan/);
+ const asksDelivery=has(/kirim|ongkir|alamat|kurir|antar|lokasi/);
+ const asksContents=has(/isi|dalamnya|dapat apa|paket|isinya/);
+ const asksOrder=has(/pesan|order|booking|jadi ambil|mau beli/);
+ const parts=['Halo Kak 😊 Terima kasih sudah menghubungi Boo Gift House.'];
+ if(asksPrice){
+   parts.push('Untuk harga, berikut pilihan hampers yang tercatat saat ini:');
+   parts.push(productLines||'Harga mengikuti model dan isi hampers yang dipilih.');
+   parts.push('Kakak ada kisaran budget tertentu? Saya bantu carikan yang sesuai ya.');
+ }
+ if(asksStock)parts.push('Untuk ketersediaan, boleh sebutkan model hampers yang Kakak inginkan? Saya cek dulu sebelum memastikan, ya.');
+ if(asksCustom)parts.push('Untuk hampers custom, boleh informasikan budget, barang yang ingin dimasukkan, dan jenis kelamin baby (jika ada). Nanti saya bantu sesuaikan.');
+ if(asksContents)parts.push('Isi hampers berbeda sesuai model. Boleh sebutkan nama/model yang Kakak lihat atau kirim foto produknya supaya saya pastikan detail isinya.');
+ if(asksDate)parts.push('Boleh info tanggal hampers dibutuhkan? Saya cek jadwal pengerjaan terlebih dahulu agar tidak menjanjikan waktu sebelum dipastikan.');
+ if(asksDelivery)parts.push('Untuk pengiriman, boleh kirim kecamatan/kota tujuan? Ongkir mengikuti alamat dan kurir yang dipilih.');
+ if(asksOrder)parts.push('Jika sudah cocok, mohon kirim nama penerima, nomor HP, pilihan hampers, jumlah, tanggal dibutuhkan, alamat/pilihan ambil sendiri, dan metode pembayaran. Saya rangkum untuk konfirmasi.');
+ if(parts.length===1)parts.push('Boleh ceritakan yang Kakak ingin tanyakan—harga, isi hampers, custom, ketersediaan, atau pengiriman? Saya bantu ya.');
+ $('customerReply').value=parts.join('\n\n');
+}
 function copyCustomerReply(){const t=$('customerReply').value;if(!t.trim())return alert('Buat balasan terlebih dahulu.');if(navigator.clipboard?.writeText)navigator.clipboard.writeText(t).then(()=>alert('Balasan disalin')).catch(()=>prompt('Salin balasan:',t));else prompt('Salin balasan:',t)}
 function copyT(i){let t=window.templates[i][1];if(navigator.clipboard?.writeText)navigator.clipboard.writeText(t).then(()=>alert('Teks disalin')).catch(()=>prompt('Salin teks:',t));else prompt('Salin teks:',t)}
 async function saveSettings(){db.settings.name=$('biz').value||'Boo Gift House';let f=$('logo').files[0];try{if(f)db.settings.logo=await uploadPhotoToStorage(f,'logo');save();render();}catch(e){alert('Logo gagal diunggah: '+e.message)}}
