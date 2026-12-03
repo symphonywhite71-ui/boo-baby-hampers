@@ -15,7 +15,40 @@ function toggleCloudPasswordVisibility(){const field=$('cloudPassword'),button=$
 restoreCloudEmail();
 async function cloudSignIn(){rememberCloudEmail();const email=$('cloudEmail').value.trim(),password=$('cloudPassword').value;if(!email||!password)return cloudMessage('Isi email dan password.');if(!cloudClient)return cloudMessage('Layanan login belum siap. Periksa koneksi internet lalu muat ulang halaman.');cloudMessage('Sedang masuk...');try{const result=await Promise.race([cloudClient.auth.signInWithPassword({email,password}),new Promise((_,reject)=>setTimeout(()=>reject(new Error('Login terlalu lama. Periksa koneksi internet lalu coba lagi.')),15000))]);const {data,error}=result;if(error)throw error;if(!data?.user)throw new Error('Login belum berhasil. Periksa email dan password.');await afterCloudLogin(data.user);}catch(e){cloudMessage(e?.message||'Login gagal. Periksa koneksi lalu coba lagi.');}}
 async function cloudSignUp(){rememberCloudEmail();const email=$('cloudEmail').value.trim(),password=$('cloudPassword').value;if(!email||password.length<6)return cloudMessage('Isi email dan password minimal 6 karakter.');cloudMessage('Membuat akun...');const {data,error}=await cloudClient.auth.signUp({email,password});if(error)return cloudMessage(error.message);if(!data.session){cloudMessage('Akun dibuat. Periksa email untuk konfirmasi, lalu kembali dan tekan Masuk.');return;}await afterCloudLogin(data.user);}
-async function afterCloudLogin(user){cloudUser=user;cloudLoading=true;cloudMessage('Mengambil data online...');try{const {data,error}=await cloudClient.from('app_state').select('data').eq('user_id',user.id).maybeSingle();if(error)throw error;const remote=data?.data;const localRestorePending=(localStorage.getItem('booBabyHampers_restorePending')==='1'||sessionStorage.getItem('booBabyHampers_restorePending')==='1');if(localRestorePending&&hasSavedBusinessData(db)){cloudMessage('Mengunggah data pemulihan ke database online...');await cloudSaveNow();localStorage.removeItem('booBabyHampers_restorePending');sessionStorage.removeItem('booBabyHampers_restorePending');}else if(hasSavedBusinessData(remote)){db={...blank,...remote,settings:{...blank.settings,...(remote.settings||{})}};}else if(hasSavedBusinessData(RECOVERY_BACKUP)){db={...blank,...RECOVERY_BACKUP,settings:{...blank.settings,...(RECOVERY_BACKUP.settings||{})}};await cloudSaveNow();}else{db={...blank,...(remote||{}),settings:{...blank.settings,...((remote||{}).settings||{})}};if(!data)await cloudSaveNow();}try{localStorage.setItem(K,JSON.stringify(db));}catch(cacheError){console.warn('Cache browser penuh; data tetap dimuat dari database online.',cacheError);}cloudReady=true;$('cloudLogin').style.display='none';$('app').style.display='';render();cloudMessage('');}catch(e){cloudMessage('Gagal memuat database online: '+e.message);}finally{cloudLoading=false;}}
+async function afterCloudLogin(user){
+  cloudUser=user;cloudLoading=true;cloudMessage('Mengambil data online...');
+  try{
+    const {data,error}=await cloudClient.from('app_state').select('data').eq('user_id',user.id).maybeSingle();
+    if(error)throw error;
+    const remote=data?.data;
+    let local=null;
+    try{local=JSON.parse(localStorage.getItem(K)||'null')}catch(e){}
+    const localRestorePending=(localStorage.getItem('booBabyHampers_restorePending')==='1'||sessionStorage.getItem('booBabyHampers_restorePending')==='1');
+    if(hasSavedBusinessData(remote)){
+      db={...blank,...remote,settings:{...blank.settings,...(remote.settings||{})}};
+    }else if(localRestorePending&&hasSavedBusinessData(db)){
+      cloudMessage('Mengunggah data pemulihan ke database online...');
+      await cloudSaveNow();
+      localStorage.removeItem('booBabyHampers_restorePending');sessionStorage.removeItem('booBabyHampers_restorePending');
+    }else if(hasSavedBusinessData(local)){
+      db={...blank,...local,settings:{...blank.settings,...(local.settings||{})}};
+      cloudMessage('Menyalin data lokal ke database online...');
+      await cloudSaveNow();
+    }else if(hasSavedBusinessData(RECOVERY_BACKUP)){
+      db={...blank,...RECOVERY_BACKUP,settings:{...blank.settings,...(RECOVERY_BACKUP.settings||{})}};
+      cloudMessage('Memulihkan backup ke database online...');
+      await cloudSaveNow();
+    }else{
+      db={...blank,...(remote||{}),settings:{...blank.settings,...((remote||{}).settings||{})}};
+      if(!data)await cloudSaveNow();
+    }
+    try{localStorage.setItem(K,JSON.stringify(db));}catch(cacheError){console.warn('Cache browser penuh; data tetap dimuat dari database online.',cacheError);}
+    cloudReady=true;$('cloudLogin').style.display='none';$('app').style.display='';render();
+    const status=$('cloudStatus');if(status)status.textContent='Mode online · tersimpan di database';
+    cloudMessage('');
+  }catch(e){cloudMessage('Gagal memuat/menyimpan database online: '+e.message);}
+  finally{cloudLoading=false;}
+}
 async function cloudSaveNow(){if(!cloudUser||!cloudClient)return;const payload={user_id:cloudUser.id,data:db,updated_at:new Date().toISOString()};const {error}=await cloudClient.from('app_state').upsert(payload,{onConflict:'user_id'});if(error)throw error;}
 
 async function uploadPhotoToStorage(file,folder){
@@ -61,7 +94,7 @@ function setStockFilter(v){stockFilter=v;render()}
 function stockHistory(id){let m=db.materials.find(x=>x.id===id);let rows=db.moves.filter(x=>x.mid===id);alert('Riwayat '+m.name+'\n'+(rows.map(x=>x.type+' '+x.qty+' — '+(x.note||'-')).join('\n')||'Belum ada riwayat.'));}
 function rupiahInput(v){return Number(String(v||'').replace(/[^0-9]/g,''))||0}
 function formatMoneyField(el){let n=rupiahInput(el.value);el.value=n?'Rp '+n.toLocaleString('id-ID'):'Rp 0'}
-function render(){ $('cloudLogin').style.display='none'; $('app').style.display=''; $('nav').innerHTML=pages.map(p=>`<button class="${page===p?'on':''}" onclick="go('${p}')">${p}</button>`).join('')+'<span id="cloudStatus" class="muted">Mode lokal · tersimpan di perangkat ini</span>';$('brand').textContent=db.settings.name;let a=$('app');
+function render(){ $('cloudLogin').style.display='none'; $('app').style.display=''; $('nav').innerHTML=pages.map(p=>`<button class="${page===p?'on':''}" onclick="go('${p}')">${p}</button>`).join('')+'<span id="cloudStatus" class="muted">'+(cloudUser&&cloudReady?'Mode online · tersimpan di database':'Mode lokal · tersimpan di perangkat ini')+'</span>';$('brand').textContent=db.settings.name;let a=$('app');
 if(page==='Ringkasan'){
  const validOrders=db.orders.filter(o=>!['Batal','Dibatalkan','Cancel','Cancelled'].includes(String(o.status||'').toLowerCase()) && !['Belum dibayar','Menunggu pembayaran'].includes(o.status));
  const now=new Date(),ym=d=>{let x=new Date(d);return isNaN(x)?'':`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}`},monthNames=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
